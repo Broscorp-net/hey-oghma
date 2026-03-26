@@ -56,6 +56,12 @@ class RulesQuestionResponse(BaseModel):
     answer: str
 
 
+@app.get("/health")
+async def health_check():
+    """Health check endpoint to verify the API is running."""
+    return {"status": "ok", "message": "D&D Rules Assistant is running."}
+
+
 def search_rules(query: str) -> str:
     if not firecrawl_client:
         logger.error("Firecrawl client not initialized.")
@@ -148,8 +154,11 @@ async def handle_rules_question(request: RulesQuestionRequest):
 
 
 # Mount static files last to prevent intercepting API routes
-# Validates the directory exists to prevent startup crashes
 if os.path.isdir("static"):
     app.mount("/", StaticFiles(directory="static", html=True), name="static")
 else:
     logger.warning("The 'static' directory was not found. Static files will not be served.")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8000)
