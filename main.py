@@ -1,5 +1,6 @@
 import os
 import logging
+import asyncio
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -7,14 +8,11 @@ from dotenv import load_dotenv
 from openai import AsyncAzureOpenAI
 from firecrawl import FirecrawlApp
 
-# Setup logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Load environment variables
 load_dotenv()
 
-# Initialize Clients
 try:
     openai_client = AsyncAzureOpenAI(
         api_key=os.getenv("AZURE_OPENAI_API_KEY"),
@@ -58,24 +56,33 @@ class RulesQuestionResponse(BaseModel):
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint to verify the API is running."""
     return {"status": "ok", "message": "D&D Rules Assistant is running."}
 
 
-def search_rules(query: str) -> str:
+async def search_rules(query: str) -> str:
     if not firecrawl_client:
         logger.error("Firecrawl client not initialized.")
         return ""
 
     try:
-        # Search Firecrawl with markdown scraping enabled
-        results = firecrawl_client.search(
-            query=query,
-            limit=10,
-            scrape_options={"formats": ["markdown"]}
+        results = await asyncio.wait_for(
+            asyncio.to_thread(
+                firecrawl_client.search,
+                query=query,
+                limit=5,
+                scrape_options={"formats": ["markdown"]}
+            ),
+            timeout=12.0
         )
 
-        if not results or "data" not in results:
+        items = []
+        if hasattr(results, "web") and results.web:
+            items = results.web
+        elif isinstance(results, dict) and "data" in results:
+            items = results["data"]
+
+        if not items:
+            logger.warning("No items found in Firecrawl response.")
             return ""
 
         assembled_text = ""
@@ -83,20 +90,25 @@ def search_rules(query: str) -> str:
         MAX_TOTAL_CHARS = 40000
         MAX_PAGE_CHARS = 4000
 
-        for i, page in enumerate(results["data"]):
+        for i, page in enumerate(items):
             if total_chars >= MAX_TOTAL_CHARS:
                 break
 
-            markdown_content = page.get("markdown", "")
+            markdown_content = ""
+            if hasattr(page, "markdown") and page.markdown:
+                markdown_content = page.markdown
+            elif hasattr(page, "description") and page.description:
+                markdown_content = page.description
+            elif isinstance(page, dict):
+                markdown_content = page.get("markdown") or page.get("description", "")
+
             if not markdown_content:
                 continue
 
-            # Truncate individual page content
             truncated_page = markdown_content[:MAX_PAGE_CHARS]
-
             chunk = f"--- Source {i + 1} ---\n{truncated_page}\n\n"
+
             if total_chars + len(chunk) > MAX_TOTAL_CHARS:
-                # Append only what fits within the remaining budget
                 remaining_space = MAX_TOTAL_CHARS - total_chars
                 assembled_text += chunk[:remaining_space]
                 break
@@ -106,6 +118,9 @@ def search_rules(query: str) -> str:
 
         return assembled_text
 
+    except asyncio.TimeoutError:
+        logger.warning("Firecrawl search timed out after 8 seconds. Forcing fallback.")
+        return ""
     except Exception as e:
         logger.error(f"Firecrawl search failed: {e}")
         return ""
@@ -127,7 +142,6 @@ async def ask_rules_llm(question: str, reference_material: str) -> str:
             temperature=0.3,
             max_tokens=1024
         )
-        # Ensure we return a string
         return response.choices[0].message.content or "I couldn't formulate an answer."
     except Exception as e:
         logger.error(f"Azure OpenAI completion failed: {e}")
@@ -139,21 +153,17 @@ async def handle_rules_question(request: RulesQuestionRequest):
     logger.info(f"Received question: {request.question_and_context}")
     logger.info(f"Search query: {request.search_query}")
 
-    # 1. Search Firecrawl
-    reference_material = search_rules(request.search_query)
+    reference_material = await search_rules(request.search_query)
 
     if not reference_material:
         logger.warning("No reference material found or Firecrawl failed. Falling back to LLM general knowledge.")
         reference_material = "No external reference material available. Rely on your general knowledge and state that you are doing so."
 
-    # 2. Ask Azure OpenAI
     answer = await ask_rules_llm(request.question_and_context, reference_material)
 
-    # 3. Return JSON response suitable for ElevenLabs
     return RulesQuestionResponse(answer=answer)
 
 
-# Mount static files last to prevent intercepting API routes
 if os.path.isdir("static"):
     app.mount("/", StaticFiles(directory="static", html=True), name="static")
 else:
@@ -161,4 +171,5 @@ else:
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000)
+
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
