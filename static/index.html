@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>D&D Rules Assistant</title>
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: #d4d4dc;
+            font-family: 'Book Antiqua', Palatino, serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        h1 {
+            color: #c92a2a;
+            font-size: 3rem;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        .container {
+            background-color: #2a2a2a;
+            border: 2px solid #5c5c5c;
+            border-radius: 8px;
+            padding: 30px;
+            max-width: 600px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        p {
+            line-height: 1.6;
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+        }
+        .highlight {
+            color: #e6b800;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>D&D Rules Assistant</h1>
+
+    <div class="container">
+        <p>Welcome, Dungeon Master.</p>
+        <p>This interface connects directly to your rule-checking familiar. When a dispute arises at the table, use the widget below to state the situation.</p>
+        <p>The assistant will parse your query, consult the sacred texts <span class="highlight">(via Firecrawl)</span>, and deliver a concise ruling <span class="highlight">(via Azure OpenAI)</span> so you can keep the game moving.</p>
+        <p><em>Note: Ensure your microphone permissions are granted when prompted.</em></p>
+    </div>
+
+    <elevenlabs-convai agent-id="agent_3701kmn3v6zhe3xs8gh72bgy4spf"></elevenlabs-convai>
+    <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async></script>
+
+</body>
+</html>
